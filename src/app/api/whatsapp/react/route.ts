@@ -150,7 +150,7 @@ export async function POST(request: Request) {
           messageId: targetMessage.id,
           conversationId: targetMessage.conversation_id,
         },
-        userId,
+        String(userId),
         emoji,
       );
 

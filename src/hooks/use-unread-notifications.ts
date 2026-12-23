@@ -3,11 +3,9 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  notificationsAccountFilter,
-  unreadCountChange,
-} from "@/lib/notifications/unread-count";
+import { unreadCountChange } from "@/lib/notifications/unread-count";
 import type { Notification } from "@/types";
+import { subscribeWaChanges } from "@/lib/realtime/wa-socket";
 
 /**
  * Count of unread notifications for the current user. Used by the
@@ -23,8 +21,6 @@ export function useUnreadNotifications(): number {
     let cancelled = false;
 
     const loadCount = async () => {
-      // head:true skips fetching rows — we only need the `count`
-      // supabase-js returns alongside the (empty) response body.
       const { count: unreadCount, error } = await supabase
         .from("notifications")
         .select("*", { count: "exact", head: true })
@@ -36,37 +32,26 @@ export function useUnreadNotifications(): number {
 
     void loadCount();
 
-    const channel = supabase
-      .channel(`notifications-unread-count:${accountId}`)
-      .on(
-        "postgres_changes",
+    const unsub = subscribeWaChanges(accountId, (payload) => {
+      if (payload.table !== "notifications") return;
+      const change = unreadCountChange(
         {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: notificationsAccountFilter(accountId),
+          eventType: payload.eventType,
+          new: payload.new as Partial<Notification>,
+          old: payload.old as Partial<Notification>,
         },
-        (payload) => {
-          const change = unreadCountChange(
-            {
-              eventType: payload.eventType,
-              new: payload.new as Partial<Notification>,
-              old: payload.old as Partial<Notification>,
-            },
-            accountId,
-          );
-          if (change.kind === "refetch") {
-            void loadCount();
-          } else if (change.delta !== 0) {
-            setCount((n) => Math.max(0, n + change.delta));
-          }
-        },
-      )
-      .subscribe();
+        accountId,
+      );
+      if (change.kind === "refetch") {
+        void loadCount();
+      } else if (change.delta !== 0) {
+        setCount((n) => Math.max(0, n + change.delta));
+      }
+    });
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      unsub();
     };
   }, [accountId]);
 

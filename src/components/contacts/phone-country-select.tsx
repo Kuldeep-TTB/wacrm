@@ -29,10 +29,22 @@ export function PhoneCountrySelect({
   const t = useTranslations('PhoneCountrySelect');
   const locale = useLocale();
   const options = useMemo(() => phoneCountryOptions(locale), [locale]);
+  const allLabel = t('allCountries');
+  const items = useMemo(
+    () => [
+      { value: ANY_COUNTRY, label: allLabel },
+      ...options.map((option) => ({
+        value: option.callingCode,
+        label: option.label,
+      })),
+    ],
+    [options, allLabel],
+  );
   const selected = options.find((option) => option.callingCode === value);
 
   return (
     <Select
+      items={items}
       value={selected ? selected.callingCode : ANY_COUNTRY}
       onValueChange={(next) =>
         onChange(!next || next === ANY_COUNTRY ? null : next)
@@ -43,10 +55,10 @@ export function PhoneCountrySelect({
         className={cn('border-border text-muted-foreground', className)}
       >
         <Globe className="size-4" />
-        <SelectValue>{selected ? selected.label : t('allCountries')}</SelectValue>
+        <SelectValue>{selected ? selected.label : allLabel}</SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-72">
-        <SelectItem value={ANY_COUNTRY}>{t('allCountries')}</SelectItem>
+        <SelectItem value={ANY_COUNTRY}>{allLabel}</SelectItem>
         {options.map((option) => (
           <SelectItem key={option.callingCode} value={option.callingCode}>
             {option.label}

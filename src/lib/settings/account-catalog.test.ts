@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 import { PAGE_SIZE } from '@/lib/supabase/paged-query';
 import { fetchAccountTags, fetchAccountTemplates } from './account-catalog';
 
@@ -35,7 +35,7 @@ function fakeDb(rowsByTable: Record<string, { id: string; account_id: string; us
       return builder;
     },
   };
-  return { db: db as unknown as SupabaseClient, recorded };
+  return { db: db as unknown as DbClient, recorded };
 }
 
 function rows(count: number, accountId: string, userId: string) {

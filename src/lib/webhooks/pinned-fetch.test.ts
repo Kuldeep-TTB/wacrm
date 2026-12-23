@@ -1,7 +1,7 @@
 import dns from 'node:dns'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const rebinding = vi.hoisted(() => {
@@ -173,7 +173,7 @@ describe('DNS rebinding after the up-front check (GHSA-4439-gv39-j8j4)', () => {
         rpcs.push(name)
         return Promise.resolve({ data: null, error: null })
       },
-    } as unknown as SupabaseClient
+    } as unknown as DbClient
     vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     await dispatchWebhookEvent(db, 'acct', 'message.received', { x: 1 })

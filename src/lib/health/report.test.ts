@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 
 import { buildHealthReport, cacheProbe, probeDatabase } from './report'
 
@@ -24,7 +24,7 @@ function fakeClient(result: Promise<{ error: unknown }>) {
       calls.push(['from', table])
       return builder
     },
-  } as unknown as SupabaseClient
+  } as unknown as DbClient
   return { client, calls }
 }
 

@@ -16,7 +16,7 @@
 // for API broadcasts exactly as it does for dashboard ones.
 // ============================================================
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -87,7 +87,7 @@ const MAX_RECIPIENTS = 1000;
  * template / a DB failure — nothing is sent in this phase.
  */
 export async function createBroadcast(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   auditUserId: string,
   params: CreateBroadcastParams
@@ -206,7 +206,7 @@ export async function createBroadcast(
   // an orphaned campaign that looked like it was sending but had no
   // delivery plan (issue #370). The function body is atomic, so a recipient
   // failure now rolls the parent back and nothing orphaned survives.
-  const { data: createdRows, error: createErr } = await db.rpc(
+  const { data: createdRowsRaw, error: createErr } = await db.rpc(
     'create_broadcast_with_recipients',
     {
       p_account_id: accountId,
@@ -221,6 +221,11 @@ export async function createBroadcast(
       p_template_params: deduped.map((r) => r.params),
     }
   );
+  const createdRows = createdRowsRaw as Array<{
+    broadcast_id: string;
+    recipient_id: string;
+    contact_id: string;
+  }> | null;
   if (createErr || !createdRows || createdRows.length === 0) {
     console.error('[broadcast-core] create broadcast error:', createErr);
     throw new BroadcastError('internal', 'Failed to create broadcast', 500);
@@ -266,7 +271,7 @@ export async function createBroadcast(
  * race and clobber the trigger-maintained counts.
  */
 export async function deliverBroadcast(
-  db: SupabaseClient,
+  db: DbClient,
   plan: BroadcastPlan
 ): Promise<void> {
   for (const recipient of plan.planned) {
@@ -335,7 +340,7 @@ export async function deliverBroadcast(
  * terminal `status` is written here.
  */
 export async function finalizeBroadcastStatus(
-  db: SupabaseClient,
+  db: DbClient,
   broadcastId: string
 ): Promise<void> {
   const countWhere = async (status: string): Promise<number> => {

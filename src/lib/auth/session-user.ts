@@ -1,50 +1,67 @@
-import { NextResponse } from 'next/server';
-import type { User } from '@supabase/supabase-js';
-import { createClient } from '@/lib/supabase/server';
-import { getT } from '@/lib/i18n/translate';
+import { headers } from "next/headers";
 
-const t = getT('Api');
+import { User } from "@/db";
+import { ensureDbReady } from "@/db/ready";
+import { verifyAuthToken } from "./token";
+import { UnauthorizedError } from "./errors";
 
-type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
+export type AuthUser = {
+  id: number;
+  name: string;
+  email: string | null;
+  username: string;
+};
 
-/**
- * Session check for routes that shape their own "no account" response
- * instead of using getCurrentAccount(). Returns the client + user, or a 401.
- */
-export async function getSessionUser(): Promise<
-  | { ok: true; supabase: ServerSupabase; user: User }
-  | { ok: false; response: NextResponse }
-> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: t('common.unauthorized') },
-        { status: 401 }
-      ),
-    };
-  }
-
-  return { ok: true, supabase, user };
+function extractBearer(authHeader: string | null): string | null {
+  if (!authHeader) return null;
+  const [scheme, token] = authHeader.split(" ");
+  if (scheme?.toLowerCase() !== "bearer" || !token) return null;
+  return token;
 }
 
-/** The caller's account_id from their profile, or null if none. */
-export async function resolveProfileAccountId(
-  supabase: ServerSupabase,
-  userId: string
-): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (error || !data?.account_id) return null;
-  return data.account_id as string;
+/**
+ * Resolve the authenticated TinyTyke user from Authorization: Bearer
+ * or the wacrm_token cookie. Throws UnauthorizedError on failure.
+ */
+export async function getSessionUser(): Promise<AuthUser> {
+  await ensureDbReady();
+
+  const h = await headers();
+  const bearer = extractBearer(h.get("authorization"));
+  const cookieHeader = h.get("cookie") ?? "";
+  const cookieMatch = cookieHeader.match(/(?:^|;\s*)wacrm_token=([^;]+)/);
+  const cookieToken = cookieMatch?.[1]
+    ? decodeURIComponent(cookieMatch[1])
+    : null;
+  const token = bearer || cookieToken;
+  if (!token) throw new UnauthorizedError();
+
+  let payload;
+  try {
+    payload = verifyAuthToken(token);
+  } catch {
+    throw new UnauthorizedError();
+  }
+
+  const user = await User.findOne({
+    where: { id: payload.id, token_hash: payload.token_hash },
+    attributes: ["id", "name", "email", "username"],
+  });
+  if (!user) throw new UnauthorizedError();
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    username: user.username,
+  };
+}
+
+/** Lighter helper used by some WhatsApp routes — returns null instead of throw. */
+export async function getSessionUserOrNull(): Promise<AuthUser | null> {
+  try {
+    return await getSessionUser();
+  } catch {
+    return null;
+  }
 }

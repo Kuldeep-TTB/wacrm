@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import { createClient as createAdminClient } from '@supabase/supabase-js'
 import {
   ForbiddenError,
   UnauthorizedError,
@@ -29,22 +28,12 @@ import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { resolveVerifyTokenForSave } from '@/lib/whatsapp/verify-token'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
-import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
+import { createAdminClient } from '@/lib/db/query-client'
 
 const t = getT('Api')
 
-// Service-role client: RLS hides other users' rows, so it's needed to spot
-// a phone_number_id already claimed elsewhere.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let _adminClient: any = null
 function supabaseAdmin() {
-  if (!_adminClient) {
-    _adminClient = createAdminClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    )
-  }
-  return _adminClient
+  return createAdminClient()
 }
 
 /**
@@ -83,21 +72,8 @@ function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext)
  */
 export async function GET() {
   try {
-    const session = await getSessionUser()
-    if (!session.ok) return session.response
-    const { supabase, user } = session
-
-    const accountId = await resolveProfileAccountId(supabase, user.id)
-    if (!accountId) {
-      return NextResponse.json(
-        {
-          connected: false,
-          reason: 'no_account',
-          message: t('common.profileNotLinked'),
-        },
-        { status: 200 },
-      )
-    }
+    const ctx = await requireRole('viewer')
+    const { supabase, accountId } = ctx
 
     const { data: config, error: configError } = await supabase
       .from('whatsapp_config')

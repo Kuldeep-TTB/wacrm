@@ -6,6 +6,8 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
+type SelectItems = NonNullable<SelectPrimitive.Root.Props["items"]>
+
 /**
  * Base UI only shows the chosen option's label in a closed select when the
  * Root gets `items`; without it the trigger shows the raw value ("static",
@@ -24,16 +26,50 @@ function collectItems(node: React.ReactNode, out: Map<unknown, React.ReactNode>)
   })
 }
 
+function itemsFingerprint(items: SelectItems | undefined): string {
+  if (!items) return ""
+  if (!Array.isArray(items)) return "map"
+  return items
+    .map((item) => {
+      const label =
+        typeof item.label === "string" || typeof item.label === "number"
+          ? String(item.label)
+          : ""
+      return `${String(item.value)}\0${label}`
+    })
+    .join("\n")
+}
+
+/**
+ * `children` is a new React node tree every render, so a useMemo on it
+ * always recomputes. Base UI Select setStates when `items` identity
+ * changes → infinite update depth (e.g. PhoneCountrySelect on /contacts).
+ * Keep the previous array when the value/label fingerprint matches.
+ */
+function useStableItems(items: SelectItems | undefined): SelectItems | undefined {
+  const ref = React.useRef(items)
+  const prevKey = React.useRef(itemsFingerprint(items))
+  const nextKey = itemsFingerprint(items)
+  if (nextKey !== prevKey.current) {
+    prevKey.current = nextKey
+    ref.current = items
+  }
+  return ref.current
+}
+
 function Select<Value, Multiple extends boolean | undefined = false>(
   props: SelectPrimitive.Root.Props<Value, Multiple>
 ) {
   const { items: given, children } = props
-  const items = React.useMemo(() => {
+  const derived = React.useMemo(() => {
     if (given) return given
     const found = new Map<unknown, React.ReactNode>()
     collectItems(children, found)
-    return found.size > 0 ? [...found].map(([value, label]) => ({ value, label })) : undefined
+    return found.size > 0
+      ? ([...found].map(([value, label]) => ({ value, label })) as SelectItems)
+      : undefined
   }, [given, children])
+  const items = useStableItems(derived)
   return <SelectPrimitive.Root {...props} items={items} />
 }
 

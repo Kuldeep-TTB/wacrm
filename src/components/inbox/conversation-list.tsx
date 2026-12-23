@@ -74,6 +74,10 @@ export function ConversationList({
   ], [t]);
 
   const [search, setSearch] = useState("");
+  /** Conversation IDs whose message history matches the current search. */
+  const [messageMatchIds, setMessageMatchIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
   const [now, setNow] = useState(() => Date.now());
 
@@ -174,6 +178,40 @@ export function ConversationList({
     return m;
   }, [tags]);
 
+  // Search across all message bodies (not just last_message_text).
+  // Debounced RPC returns matching conversation IDs for this account.
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      setMessageMatchIds(new Set());
+      return;
+    }
+
+    const supabase = createClient();
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const { data, error } = await supabase.rpc(
+        "search_conversations_by_message",
+        { p_query: q },
+      );
+      if (cancelled) return;
+      if (error) {
+        console.error("Inbox message search failed:", error.message);
+        setMessageMatchIds(new Set());
+        return;
+      }
+      const ids = Array.isArray(data)
+        ? data.filter((id): id is string => typeof id === "string")
+        : [];
+      setMessageMatchIds(new Set(ids));
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
+
   const filtered = useMemo(() => {
     let result = applyInboxFilter(conversations, filter, now);
 
@@ -193,12 +231,25 @@ export function ConversationList({
         const name = c.contact?.name?.toLowerCase() ?? "";
         const phone = c.contact?.phone?.toLowerCase() ?? "";
         const lastMsg = c.last_message_text?.toLowerCase() ?? "";
-        return name.includes(q) || phone.includes(q) || lastMsg.includes(q);
+        return (
+          name.includes(q) ||
+          phone.includes(q) ||
+          lastMsg.includes(q) ||
+          messageMatchIds.has(c.id)
+        );
       });
     }
 
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [
+    conversations,
+    filter,
+    messageMatchIds,
+    now,
+    search,
+    selectedTagIds,
+    selectedCompany,
+  ]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>

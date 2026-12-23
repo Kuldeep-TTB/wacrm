@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 
 export const ENCRYPTED_COLUMNS = [
   { table: 'whatsapp_config', columns: ['access_token', 'verify_token'] },
@@ -55,7 +55,7 @@ export type ColumnPlan = {
 }
 
 export type RotationDeps = {
-  db: SupabaseClient
+  db: DbClient
   isStale: (value: string) => boolean
   reencrypt: (value: string) => string
   options: RotationOptions

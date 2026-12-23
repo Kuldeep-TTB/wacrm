@@ -28,7 +28,7 @@ async function requireUser(): Promise<
   if (!user) {
     return { ok: false, status: 401, body: { error: t('common.unauthorized') } }
   }
-  return { ok: true, userId: user.id, supabase }
+  return { ok: true, userId: String(user.id), supabase }
 }
 
 export async function GET() {

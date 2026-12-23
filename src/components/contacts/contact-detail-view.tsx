@@ -320,7 +320,9 @@ export function ContactDetailView({
       if (upserts.length > 0) {
         const { error } = await supabase
           .from('contact_custom_values')
-          .upsert(upserts, { onConflict: 'contact_id,custom_field_id' });
+          .upsert(upserts as unknown as Record<string, unknown>[], {
+            onConflict: 'contact_id,custom_field_id',
+          });
         if (error) throw error;
       }
 

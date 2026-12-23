@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
+import { subscribeWaChanges } from "@/lib/realtime/wa-socket";
 import type { Notification } from "@/types";
 import { Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -75,44 +75,37 @@ export default function NotificationsPage() {
   // "mark all read" fired from another tab/device stays in sync here.
   useEffect(() => {
     if (!accountId) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`notifications-page:${accountId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: notificationsAccountFilter(accountId),
-        },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const row = payload.new as Notification;
-            setNotifications((prev) => {
-              if (!prev) return [row];
-              if (prev.some((n) => n.id === row.id)) return prev;
-              return [row, ...prev];
-            });
-            void load();
-          } else if (payload.eventType === "UPDATE") {
-            const row = payload.new as Notification;
-            setNotifications((prev) =>
-              prev?.map((n) => (n.id === row.id ? { ...n, ...row } : n)) ??
-              prev,
-            );
-          } else if (payload.eventType === "DELETE") {
-            const oldRow = payload.old as Partial<Notification>;
-            setNotifications(
-              (prev) => prev?.filter((n) => n.id !== oldRow.id) ?? prev,
-            );
-          }
-        },
-      )
-      .subscribe();
+
+    const unsub = subscribeWaChanges(accountId, (payload) => {
+      if (payload.table !== "notifications") return;
+      const rowAccount =
+        (payload.new as Notification | undefined)?.account_id ??
+        (payload.old as Partial<Notification> | undefined)?.account_id;
+      if (rowAccount && rowAccount !== accountId) return;
+
+      if (payload.eventType === "INSERT") {
+        const row = payload.new as Notification;
+        setNotifications((prev) => {
+          if (!prev) return [row];
+          if (prev.some((n) => n.id === row.id)) return prev;
+          return [row, ...prev];
+        });
+        void load();
+      } else if (payload.eventType === "UPDATE") {
+        const row = payload.new as Notification;
+        setNotifications((prev) =>
+          prev?.map((n) => (n.id === row.id ? { ...n, ...row } : n)) ?? prev,
+        );
+      } else if (payload.eventType === "DELETE") {
+        const oldRow = payload.old as Partial<Notification>;
+        setNotifications(
+          (prev) => prev?.filter((n) => n.id !== oldRow.id) ?? prev,
+        );
+      }
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      unsub();
     };
   }, [accountId, load]);
 

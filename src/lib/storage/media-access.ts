@@ -1,6 +1,8 @@
-import { supabaseAdmin } from "@/lib/flows/admin-client";
+import { WaProfile } from "@/db";
+import { ensureDbReady } from "@/db/ready";
 import { getT } from "@/lib/i18n/translate";
 import { parseMediaUrl, type MediaBucket, type MediaOwner } from "./media-ref";
+import { objectExists, publicObjectUrl } from "./local-fs";
 
 const t = getT("LibErrors");
 
@@ -8,8 +10,12 @@ export const UI_MEDIA_URL_TTL_SECONDS = 15 * 60;
 export const META_MEDIA_URL_TTL_SECONDS = 24 * 60 * 60;
 
 export interface MediaAccessDeps {
-  accountIdForUser(userId: string): Promise<string | null>;
-  signObject(bucket: MediaBucket, path: string, ttlSeconds: number): Promise<string | null>;
+  accountIdForUser(userId: string | number): Promise<string | null>;
+  signObject(
+    bucket: MediaBucket,
+    path: string,
+    ttlSeconds: number,
+  ): Promise<string | null>;
   now(): number;
 }
 
@@ -22,20 +28,20 @@ export class MediaAccessError extends Error {
 
 export const adminMediaAccessDeps: MediaAccessDeps = {
   async accountIdForUser(userId) {
-    const { data, error } = await supabaseAdmin()
-      .from("profiles")
-      .select("account_id")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (error || !data?.account_id) return null;
-    return data.account_id as string;
+    await ensureDbReady();
+    const numeric =
+      typeof userId === "number" ? userId : Number.parseInt(String(userId), 10);
+    if (!Number.isFinite(numeric)) return null;
+    const profile = await WaProfile.findOne({
+      where: { user_id: numeric },
+      attributes: ["account_id"],
+    });
+    return profile?.account_id ?? null;
   },
-  async signObject(bucket, path, ttlSeconds) {
-    const { data, error } = await supabaseAdmin()
-      .storage.from(bucket)
-      .createSignedUrl(path, ttlSeconds);
-    if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
+  async signObject(bucket, path) {
+    // Local/S3_URL objects are served via public URL or /api/media proxy.
+    if (!(await objectExists(bucket, path))) return null;
+    return publicObjectUrl(bucket, path);
   },
   now: () => Date.now(),
 };
@@ -71,13 +77,23 @@ export async function resolveMetaMediaLink(
   const key = `${ref.bucket}/${ref.path}`;
   const now = deps.now();
   const cached = signedForMeta.get(key);
-  if (cached && cached.expiresAt - now > (META_MEDIA_URL_TTL_SECONDS * 1000) / 2) {
+  if (
+    cached &&
+    cached.expiresAt - now > (META_MEDIA_URL_TTL_SECONDS * 1000) / 2
+  ) {
     return cached.url;
   }
-  const signed = await deps.signObject(ref.bucket, ref.path, META_MEDIA_URL_TTL_SECONDS);
+  const signed = await deps.signObject(
+    ref.bucket,
+    ref.path,
+    META_MEDIA_URL_TTL_SECONDS,
+  );
   if (!signed) throw new MediaAccessError(t("media.signFailed"));
   signedForMeta.delete(key);
-  signedForMeta.set(key, { url: signed, expiresAt: now + META_MEDIA_URL_TTL_SECONDS * 1000 });
+  signedForMeta.set(key, {
+    url: signed,
+    expiresAt: now + META_MEDIA_URL_TTL_SECONDS * 1000,
+  });
   while (signedForMeta.size > SIGNED_CACHE_LIMIT) {
     signedForMeta.delete(signedForMeta.keys().next().value!);
   }

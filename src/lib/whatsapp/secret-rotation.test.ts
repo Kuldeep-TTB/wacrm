@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_BATCH_SIZE,
@@ -78,7 +78,7 @@ function createFakeDb(tables: Record<string, Row[]>, options: { failSelect?: boo
     return builder
   }
 
-  const db = { from } as unknown as SupabaseClient
+  const db = { from } as unknown as DbClient
   return { db, updates, selectedColumns }
 }
 
@@ -88,7 +88,7 @@ const reencrypt = (value: string) => {
   return `new:${value}`
 }
 
-function deps(db: SupabaseClient, overrides: Partial<RotationDeps['options']> = {}): RotationDeps {
+function deps(db: DbClient, overrides: Partial<RotationDeps['options']> = {}): RotationDeps {
   return {
     db,
     isStale,

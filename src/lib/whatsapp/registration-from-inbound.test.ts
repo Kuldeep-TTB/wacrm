@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import { markRegisteredFromInbound } from './registration-from-inbound'
 
 function fakeDb(result: { error: { message: string } | null } | Error) {
@@ -21,7 +21,7 @@ function fakeDb(result: { error: { message: string } | null } | Error) {
       }
     },
   }
-  return { db: db as unknown as SupabaseClient, calls }
+  return { db: db as unknown as DbClient, calls }
 }
 
 describe('markRegisteredFromInbound', () => {

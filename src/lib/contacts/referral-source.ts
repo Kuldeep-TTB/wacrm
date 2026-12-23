@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 
 export interface ContactReferralSource {
   source_type?: string
@@ -83,7 +83,7 @@ export function referralReceivedAt(metaTimestamp: unknown, now = new Date()): st
 }
 
 export async function captureReferralSource(
-  db: SupabaseClient,
+  db: DbClient,
   contactId: string,
   raw: unknown,
   metaTimestamp: unknown

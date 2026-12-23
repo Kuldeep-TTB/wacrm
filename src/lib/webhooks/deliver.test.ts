@@ -4,7 +4,7 @@ vi.mock('@/lib/webhooks/pinned-fetch', () => ({
   pinnedFetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
   isBlockedDestinationError: () => false,
 }));
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (s: string) => s,
@@ -57,7 +57,7 @@ function makeDb(rows: Row[], calls: Calls) {
     calls.rpcs.push({ name, args });
     return Promise.resolve({ data: null, error: null });
   };
-  return { from, rpc } as unknown as SupabaseClient;
+  return { from, rpc } as unknown as DbClient;
 }
 
 const emptyCalls = (): Calls => ({ updates: [], rpcs: [] });

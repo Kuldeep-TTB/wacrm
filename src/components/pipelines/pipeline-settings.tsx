@@ -142,7 +142,11 @@ export function PipelineSettings({
         .from("pipelines")
         .update({ name: name.trim() })
         .eq("id", pipeline.id),
-      supabase.from("pipeline_stages").upsert(stageRows, { onConflict: "id" }),
+      supabase
+        .from("pipeline_stages")
+        .upsert(stageRows as unknown as Record<string, unknown>[], {
+          onConflict: "id",
+        }),
     ]);
 
     setSaving(false);

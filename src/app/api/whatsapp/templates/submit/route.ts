@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import {
   ForbiddenError,
   UnauthorizedError,
@@ -63,7 +63,7 @@ function isUnsubmittedDraft(existing: ExistingTemplate) {
 }
 
 async function findExistingTemplate(
-  supabase: SupabaseClient,
+  supabase: DbClient,
   accountId: string,
   payload: TemplatePayload,
 ) {
@@ -73,11 +73,11 @@ async function findExistingTemplate(
     .eq('account_id', accountId)
     .eq('name', payload.name)
     .eq('language', payload.language)
-    .maybeSingle<ExistingTemplate>()
+    .maybeSingle() as Promise<{ data: ExistingTemplate | null; error: { message: string } | null }>
 }
 
 async function saveTemplateRow(
-  supabase: SupabaseClient,
+  supabase: DbClient,
   existingDraftId: string | null,
   userId: string,
   row: ReturnType<typeof buildTemplateRow>,
@@ -208,7 +208,7 @@ export async function POST(request: Request) {
         await saveTemplateRow(
           supabase,
           existingDraftId,
-          userId,
+          String(userId),
           buildTemplateRow(accountId, payload, {
             status: 'DRAFT',
             metaTemplateId: null,
@@ -230,7 +230,7 @@ export async function POST(request: Request) {
     const { data: row, error: saveErr } = await saveTemplateRow(
       supabase,
       existingDraftId,
-      userId,
+      String(userId),
       buildTemplateRow(accountId, payload, {
         status: normalizeStatus(metaStatus),
         metaTemplateId,

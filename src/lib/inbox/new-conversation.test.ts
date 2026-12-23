@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DbClient } from '@/lib/db/query-client';
 import { describe, expect, it } from "vitest";
 import { CONTACT_PICKER_LIMIT } from "@/lib/contacts/contact-picker";
 import {
@@ -33,7 +33,7 @@ function fakeDb(result: { data: unknown; error: { message: string } | null }) {
       calls.push({ method: "from", args: [table] });
       return builder;
     },
-  } as unknown as SupabaseClient;
+  } as unknown as DbClient;
   return { db, calls };
 }
 

@@ -7,7 +7,7 @@
 // webhook and send path use), and one tag-sync routine.
 // ============================================================
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
@@ -76,7 +76,7 @@ export function serializeContact(row: Record<string, unknown>): ApiContact {
  * account owner when there's no config yet.
  */
 export async function resolveAuditUserId(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string
 ): Promise<string> {
   const { data: config } = await db
@@ -113,7 +113,7 @@ export interface ContactInput {
  * API-created contact is indistinguishable from a webhook-created one.
  */
 export async function findOrCreateContact(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   auditUserId: string,
   input: ContactInput
@@ -167,7 +167,7 @@ export async function findOrCreateContact(
  * consistent.
  */
 export async function setContactTags(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   auditUserId: string,
   contactId: string,
@@ -177,7 +177,7 @@ export async function setContactTags(
 }
 
 export async function addContactTags(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   auditUserId: string,
   contactId: string,
@@ -187,7 +187,7 @@ export async function addContactTags(
 }
 
 async function syncContactTags(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   auditUserId: string,
   contactId: string,
@@ -231,13 +231,13 @@ async function syncContactTags(
   if (readErr) {
     throw new ContactError('Failed to read contact tags', 500);
   }
-  const existing = new Set(
-    (current ?? []).map((r) => r.tag_id as string)
+  const existing = new Set<string>(
+    (current ?? []).map((r: { tag_id: string }) => r.tag_id),
   );
 
   const toAdd = [...desired].filter((id) => !existing.has(id));
   const toRemove = removeUnrequested
-    ? [...existing].filter((id) => !desired.has(id))
+    ? [...existing].filter((id: string) => !desired.has(id))
     : [];
 
   if (toRemove.length > 0) {
@@ -267,7 +267,7 @@ async function syncContactTags(
 
 /** Fetch + serialize a single contact scoped to the account, or null. */
 export async function getContactById(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   contactId: string
 ): Promise<ApiContact | null> {

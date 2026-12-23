@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import {
   captureReferralSource,
   parseReferral,
@@ -136,7 +136,7 @@ function stubClient(result: { data: unknown; error: { message: string } | null }
       return builder
     },
   }
-  return { client: client as unknown as SupabaseClient, calls }
+  return { client: client as unknown as DbClient, calls }
 }
 
 describe('captureReferralSource', () => {

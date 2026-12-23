@@ -47,7 +47,7 @@ async function requireOwnership(
   if (!flow) {
     return { ok: false, status: 404, body: { error: t('common.notFound') } }
   }
-  return { ok: true, userId: user.id, supabase }
+  return { ok: true, userId: String(user.id), supabase }
 }
 
 export async function GET(

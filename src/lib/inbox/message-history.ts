@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 import type { Message } from '@/types';
 import { keysetFilter } from '@/lib/api/v1/pagination';
 
 export function fetchOlderMessagePage(
-  db: SupabaseClient,
+  db: DbClient,
   conversationId: string,
   oldest: Pick<Message, 'id' | 'created_at'>,
   limit: number

@@ -49,13 +49,11 @@ const SECURITY_HEADERS = [
       // https URLs paste-able from the UI), OG images, data URLs for
       // tiny inline assets.
       "img-src 'self' data: blob: https:",
-      // Outbound media previews (blob: from MediaRecorder + file picker)
-      // and Supabase public-bucket audio/video the inbox renders.
-      "media-src 'self' blob: https://*.supabase.co",
+      // Outbound media previews (blob: from MediaRecorder + file picker).
+      "media-src 'self' blob: https:",
       "font-src 'self' data:",
-      // Supabase REST + realtime (WSS). All Meta API calls happen
-      // server-side, so graph.facebook.com does not belong here.
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+      // Same-origin API + Socket.IO. Meta Graph calls are server-side only.
+      "connect-src 'self' ws: wss:",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -73,6 +71,15 @@ const nextConfig: NextConfig = {
       "@app-messages": `./messages/${APP_LOCALE}.json`,
     },
   },
+  // Keep native / heavy Node packages out of the Turbopack graph
+  // (bcrypt junctions panic on Windows; mysql2/sequelize are CJS-heavy).
+  serverExternalPackages: [
+    "bcryptjs",
+    "mysql2",
+    "sequelize",
+    "umzug",
+    "jsonwebtoken",
+  ],
   // Emit a self-contained server bundle (.next/standalone) so the
   // Docker image can run without node_modules or the Next CLI.
   // Harmless outside Docker: `next start` keeps working as before.
@@ -101,14 +108,15 @@ const nextConfig: NextConfig = {
    */
   allowedDevOrigins: [
     "*.ngrok-free.app",
+    "*.ngrok-free.dev",
     "*.ngrok.app",
     "*.ngrok.io",
     "*.trycloudflare.com",
     "*.loca.lt",
     ...(process.env.ALLOWED_DEV_ORIGINS
       ? process.env.ALLOWED_DEV_ORIGINS.split(",")
-          .map((origin) => origin.trim())
-          .filter(Boolean)
+        .map((origin) => origin.trim())
+        .filter(Boolean)
       : []),
   ],
 

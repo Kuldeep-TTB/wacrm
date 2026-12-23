@@ -37,7 +37,10 @@ describe("parseMediaObject", () => {
 
   it("refuses folder shapes a bucket never uses", () => {
     expect(parseMediaObject("chat-media", [USER, "a.png"])).toBeNull();
-    expect(parseMediaObject("avatars", [`account-${ACCOUNT}`, "a.png"])).toBeNull();
+    expect(parseMediaObject("avatars", [`account-${ACCOUNT}`, "a.png"])?.owner).toEqual({
+      kind: "account",
+      id: ACCOUNT,
+    });
     expect(parseMediaObject("chat-media", ["account-not-a-uuid", "a.png"])).toBeNull();
   });
 
@@ -73,6 +76,25 @@ describe("parseMediaUrl", () => {
         `https://abc.supabase.co/storage/v1/object/public/avatars/${USER}/avatar-1.png`,
       ),
     ).toMatchObject({ bucket: "avatars", path: `${USER}/avatar-1.png` });
+  });
+
+  it("parses TinyTyke S3_URL /api/img URLs", () => {
+    expect(
+      parseMediaUrl(
+        `http://localhost:3000/api/img/wa-chat-media/account-${ACCOUNT}/inbound/1-a.jpg`,
+      ),
+    ).toMatchObject({
+      bucket: "chat-media",
+      path: `account-${ACCOUNT}/inbound/1-a.jpg`,
+    });
+    expect(
+      parseMediaUrl(
+        `https://bucket.s3.ap-south-1.amazonaws.com/wa-avatars/account-${ACCOUNT}/profile/1-a.png`,
+      ),
+    ).toMatchObject({
+      bucket: "avatars",
+      path: `account-${ACCOUNT}/profile/1-a.png`,
+    });
   });
 
   it("ignores external URLs, the WhatsApp proxy and other buckets", () => {
@@ -111,6 +133,11 @@ describe("isSendableMediaUrl", () => {
   it("accepts http(s) and media route URLs only", () => {
     expect(isSendableMediaUrl("https://cdn.example.com/a.png")).toBe(true);
     expect(isSendableMediaUrl(`/api/media/chat-media/account-${ACCOUNT}/a.png`)).toBe(true);
+    expect(
+      isSendableMediaUrl(
+        `http://localhost:3000/api/img/wa-chat-media/account-${ACCOUNT}/a.png`,
+      ),
+    ).toBe(true);
     expect(isSendableMediaUrl("/api/media/chat-media/nope/a.png")).toBe(false);
     expect(isSendableMediaUrl("ftp://x/a.png")).toBe(false);
   });

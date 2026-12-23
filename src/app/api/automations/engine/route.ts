@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireRole('agent')
     accountId = ctx.accountId
-    userId = ctx.userId
+    userId = String(ctx.userId)
   } catch (err) {
     return toErrorResponse(err)
   }

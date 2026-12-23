@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { getMediaUrl, openMediaStream } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -23,23 +23,12 @@ export async function GET(
       )
     }
 
-    const session = await getSessionUser()
-    if (!session.ok) return session.response
-    const { supabase, user } = session
+    const ctx = await getCurrentAccount()
+    const { supabase, accountId, userId } = ctx
 
-    const limit = checkRateLimit(`whatsapp-media:${user.id}`, RATE_LIMITS.whatsappMedia)
+    const limit = checkRateLimit(`whatsapp-media:${userId}`, RATE_LIMITS.whatsappMedia)
     if (!limit.success) return rateLimitResponse(limit)
 
-    // whatsapp_config is per account, not per user.
-    const accountId = await resolveProfileAccountId(supabase, user.id)
-    if (!accountId) {
-      return NextResponse.json(
-        { error: t('common.profileNotLinked') },
-        { status: 403 },
-      )
-    }
-
-    // Fetch and decrypt WhatsApp config
     const { data: config, error: configError } = await supabase
       .from('whatsapp_config')
       .select('*')
@@ -53,9 +42,7 @@ export async function GET(
       )
     }
 
-    const accessToken = decrypt(config.access_token)
-
-    // Get the download URL from Meta
+    const accessToken = decrypt(config.access_token as string)
     const mediaInfo = await getMediaUrl({ mediaId, accessToken })
 
     const { stream, contentType, contentLength } = await openMediaStream({
@@ -67,11 +54,7 @@ export async function GET(
     if (contentLength !== null) headers.set('Content-Length', String(contentLength))
 
     return new Response(stream, { status: 200, headers })
-  } catch (error) {
-    console.error('Error in WhatsApp media GET:', error)
-    return NextResponse.json(
-      { error: t('media.fetchFailed') },
-      { status: 500 }
-    )
+  } catch (err) {
+    return toErrorResponse(err)
   }
 }

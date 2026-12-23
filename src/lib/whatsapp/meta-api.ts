@@ -15,6 +15,9 @@ import { getT } from '@/lib/i18n/translate'
 import { resolveMetaMediaLink } from '@/lib/storage/media-access'
 import { isMediaHeaderKind } from './media-header-types'
 import { isMetaMediaId, parseMetaMediaUrl } from './meta-media-url'
+import { INTERACTIVE_LIMITS } from './interactive-limits'
+
+export { INTERACTIVE_LIMITS } from './interactive-limits'
 
 const ti = getT('Validation.interactive')
 
@@ -924,6 +927,30 @@ export interface SendTypingIndicatorArgs {
   messageId: string
 }
 
+export interface MarkInboundMessageReadArgs {
+  phoneNumberId: string
+  accessToken: string
+  /** Meta wamid of an inbound customer message (messages webhook `id`). */
+  messageId: string
+}
+
+/**
+ * Mark an inbound customer message as read on WhatsApp (blue double
+ * ticks). Meta also marks earlier messages in the same 1:1 chat as
+ * read, so callers only need the latest inbound wamid.
+ *   https://developers.facebook.com/docs/whatsapp/cloud-api/guides/mark-message-as-read
+ */
+export async function markInboundMessageRead(
+  args: MarkInboundMessageReadArgs,
+): Promise<void> {
+  const { phoneNumberId, accessToken, messageId } = args
+  await postToMessagesEndpoint(phoneNumberId, accessToken, {
+    messaging_product: 'whatsapp',
+    status: 'read',
+    message_id: messageId,
+  })
+}
+
 /**
  * Mark an inbound message as read AND show "typing…" to the customer.
  *
@@ -967,18 +994,6 @@ export async function sendTypingIndicator(
  *   https://developers.facebook.com/docs/whatsapp/cloud-api/messages/interactive-reply-buttons-messages
  *   https://developers.facebook.com/docs/whatsapp/cloud-api/messages/interactive-list-messages
  */
-export const INTERACTIVE_LIMITS = {
-  maxButtons: 3,
-  buttonTitleMaxLength: 20,
-  maxListSections: 10,
-  maxListRowsTotal: 10,
-  listRowTitleMaxLength: 24,
-  listRowDescriptionMaxLength: 72,
-  bodyMaxLength: 1024,
-  footerMaxLength: 60,
-  headerTextMaxLength: 60,
-} as const
-
 export interface InteractiveButton {
   /** Stable id sent back in the webhook when tapped (≤ 256 chars). */
   id: string

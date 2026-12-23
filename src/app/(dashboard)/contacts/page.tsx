@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
@@ -69,13 +69,15 @@ const PAGE_SIZE = 25;
 
 interface ContactWithTags extends Contact {
   tags?: Tag[];
+  /** Raw join ids so we can re-enrich after tagsMap loads. */
+  tagIds?: string[];
 }
 
 export default function ContactsPage() {
   const t = useTranslations('Contacts.page');
   const locale = useLocale();
   const tGate = useTranslations('GatedButton');
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
 
@@ -106,6 +108,10 @@ export default function ContactsPage() {
 
   // All tags for display
   const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
+  // Keep a ref so enriching rows doesn't put tagsMap in fetchContacts deps
+  // (that recreated the callback → effect → setState loop).
+  const tagsMapRef = useRef(tagsMap);
+  tagsMapRef.current = tagsMap;
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
@@ -117,7 +123,7 @@ export default function ContactsPage() {
     const { data } = await supabase.from('tags').select('*');
     if (data) {
       const map: Record<string, Tag> = {};
-      data.forEach((t) => (map[t.id] = t));
+      data.forEach((tag) => (map[tag.id] = tag));
       setTagsMap(map);
       // Drop any filter selections whose tag no longer exists (e.g. a tag
       // deleted elsewhere) so it can't linger invisibly in the query.
@@ -134,7 +140,7 @@ export default function ContactsPage() {
     // The visible rows are about to change — drop any selection that
     // referred to the old page/search results so the bulk bar can't
     // act on rows the user can no longer see.
-    setSelected(new Set());
+    setSelected((prev) => (prev.size === 0 ? prev : new Set()));
 
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -224,16 +230,19 @@ export default function ContactsPage() {
       tagsByContact[ct.contact_id].push(ct.tag_id);
     });
 
-    const enriched: ContactWithTags[] = contactRows.map((c) => ({
-      ...c,
-      tags: (tagsByContact[c.id] ?? [])
-        .map((tid) => tagsMap[tid])
-        .filter(Boolean),
-    }));
+    const tagLookup = tagsMapRef.current;
+    const enriched: ContactWithTags[] = contactRows.map((c) => {
+      const tagIds = tagsByContact[c.id] ?? [];
+      return {
+        ...c,
+        tagIds,
+        tags: tagIds.map((tid) => tagLookup[tid]).filter(Boolean),
+      };
+    });
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, selectedTagIds, countryCode, tagsMap, t]);
+  }, [supabase, page, search, selectedTagIds, countryCode, t]);
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -248,6 +257,28 @@ export default function ContactsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContacts();
   }, [fetchContacts]);
+
+  // When tags finish loading, attach labels to already-fetched rows
+  // without re-querying contacts (avoids a fetchContacts ↔ tagsMap loop).
+  useEffect(() => {
+    if (Object.keys(tagsMap).length === 0) return;
+    setContacts((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((c) => {
+        const ids = c.tagIds ?? c.tags?.map((tag) => tag.id) ?? [];
+        if (ids.length === 0) return c;
+        const tags = ids.map((id) => tagsMap[id]).filter(Boolean);
+        const same =
+          tags.length === (c.tags?.length ?? 0) &&
+          tags.every((tag, i) => tag.id === c.tags?.[i]?.id);
+        if (same) return c;
+        changed = true;
+        return { ...c, tagIds: ids, tags };
+      });
+      return changed ? next : prev;
+    });
+  }, [tagsMap]);
 
   function openAddForm() {
     setEditContact(null);

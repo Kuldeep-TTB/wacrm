@@ -33,7 +33,7 @@
  * the stub on (account_id, name, language).
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import { isSignedByAccountApp, type AppBindingConfig } from './app-binding'
 import {
   clearsRejectionReason,
@@ -94,10 +94,10 @@ const PG_UNIQUE_VIOLATION = '23505'
  */
 export async function handleTemplateWebhookChange(
   change: TemplateWebhookChange,
-  // SupabaseClient typed loosely — the webhook route lazy-initialises
+  // DbClient typed loosely — the webhook route lazy-initialises
   // the admin client and exposes it as `any`. Type as the generic
-  // SupabaseClient here so this module is testable in isolation.
-  supabase: SupabaseClient,
+  // DbClient here so this module is testable in isolation.
+  supabase: DbClient,
 ): Promise<void> {
   switch (change.field) {
     case 'message_template_status_update':
@@ -136,7 +136,7 @@ interface TemplateEvent {
   wabaId: string | undefined
   signer: WebhookSigner
   fields: Record<string, unknown>
-  supabase: SupabaseClient
+  supabase: DbClient
 }
 
 function describeTemplate(event: TemplateEvent): string {
@@ -211,7 +211,7 @@ async function applyTemplateEvent(event: TemplateEvent): Promise<void> {
 
 async function handleStatusUpdate(
   value: TemplateStatusUpdateValue,
-  supabase: SupabaseClient,
+  supabase: DbClient,
   wabaId: string | undefined,
   signer: WebhookSigner,
 ): Promise<void> {
@@ -260,7 +260,7 @@ async function handleStatusUpdate(
 
 async function handleQualityUpdate(
   value: TemplateQualityUpdateValue,
-  supabase: SupabaseClient,
+  supabase: DbClient,
   wabaId: string | undefined,
   signer: WebhookSigner,
 ): Promise<void> {

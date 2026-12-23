@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 import {
   createBroadcast,
   finalizeBroadcastStatus,
@@ -17,7 +17,7 @@ vi.mock('@/lib/api/v1/contacts', () => ({
 
 // These assertions all fire in the pure validation prologue, before
 // any Supabase call — a bare stub is enough.
-const db = {} as SupabaseClient;
+const db = {} as DbClient;
 
 describe('createBroadcast validation', () => {
   it('rejects a missing template_name', async () => {
@@ -98,7 +98,7 @@ function makeDb(rpcResult: { data: unknown; error: unknown }) {
       calls.rpc.push({ name, args });
       return Promise.resolve(rpcResult);
     },
-  } as unknown as SupabaseClient;
+  } as unknown as DbClient;
   return { db: database, calls };
 }
 
@@ -252,7 +252,7 @@ function statusDb(
       };
       return b;
     },
-  } as unknown as SupabaseClient;
+  } as unknown as DbClient;
 }
 
 describe('finalizeBroadcastStatus', () => {

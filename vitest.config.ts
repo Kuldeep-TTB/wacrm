@@ -16,6 +16,11 @@ export default defineConfig({
       ENCRYPTION_KEY:
         "0000000000000000000000000000000000000000000000000000000000000000",
       META_APP_SECRET: "test-meta-app-secret",
+      JWT_SECRET: "test-jwt-secret",
+      DB_HOST: "127.0.0.1",
+      DB_NAME: "wacrm_test",
+      DB_USER: "root",
+      DB_PASSWORD: "root",
     },
     clearMocks: true,
   },

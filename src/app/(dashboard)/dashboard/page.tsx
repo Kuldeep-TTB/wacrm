@@ -47,7 +47,7 @@ function DashboardPageInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const range = parseOverviewRange(searchParams.get('range'))
-  const { defaultCurrency, profile } = useAuth()
+  const { defaultCurrency, profile, accountId } = useAuth()
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [failed, setFailed] = useState(false)
@@ -106,8 +106,10 @@ function DashboardPageInner() {
 
   useRealtime({
     channelName: 'dashboard-overview',
+    accountId,
     onMessageEvent: scheduleRefresh,
     onConversationEvent: scheduleRefresh,
+    enabled: !!accountId,
   })
 
   const handleRangeChange = useCallback(

@@ -1,7 +1,7 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 
 export async function markRegisteredFromInbound(
-  db: SupabaseClient,
+  db: DbClient,
   configId: string,
   receivedAt: Date = new Date()
 ): Promise<void> {

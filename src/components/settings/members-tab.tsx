@@ -329,7 +329,7 @@ export function MembersTab() {
             {members.map((member) => {
               const roleMeta = ROLE_META[member.role];
               const RoleIcon = roleMeta.icon;
-              const isSelf = member.user_id === user?.id;
+              const isSelf = String(member.user_id) === String(user?.id);
               const isOwnerRow = member.role === 'owner';
               const isBusy = pendingMemberAction === member.user_id;
               const presence = getPresence(member.user_id);

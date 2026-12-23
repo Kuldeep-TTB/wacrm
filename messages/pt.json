@@ -6,6 +6,8 @@
     "descWelcome": "Entre na sua conta",
     "emailLabel": "E-mail",
     "emailPlaceholder": "voce@exemplo.com",
+    "usernameLabel": "Usuário",
+    "usernamePlaceholder": "usuario",
     "passwordLabel": "Senha",
     "forgotPassword": "Esqueceu a senha?",
     "passwordPlaceholder": "Digite sua senha",
@@ -334,7 +336,7 @@
       "openConversationFailed": "Não foi possível abrir a conversa. Atualize a caixa de entrada e tente novamente."
     },
     "conversationList": {
-      "searchPlaceholder": "Buscar conversas...",
+      "searchPlaceholder": "Buscar nome, telefone ou mensagens...",
       "filterAll": "Todas",
       "filterUnread": "Não lidas",
       "filterWaiting": "Aguardando resposta",
@@ -1944,7 +1946,7 @@
       "mediaTitle": "Armazenamento de anexos",
       "mediaDesc": "A Meta exclui as mídias recebidas cerca de 30 dias após a chegada. Os anexos podem ser copiados para o seu próprio armazenamento para continuarem visíveis.",
       "mirrorInbound": "Manter anexos recebidos",
-      "mirrorInboundDesc": "Salva uma cópia de cada foto, vídeo, mensagem de voz e documento enviado pelos clientes. Usa seu armazenamento do Supabase; arquivos acima de 16 MB são ignorados.",
+      "mirrorInboundDesc": "Salva uma cópia de cada foto, vídeo, mensagem de voz e documento enviado pelos clientes. Usa o armazenamento TinyTyke; arquivos acima de 16 MB são ignorados.",
       "mirrorInboundOffWarning": "Novos anexos deixarão de ser copiados e ficarão indisponíveis cerca de 30 dias após a chegada.",
       "mirrorInboundSaveFailed": "Não foi possível atualizar a configuração de anexos.",
       "loadFailed": "Falha ao carregar a configuração do WhatsApp",

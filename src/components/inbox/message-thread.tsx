@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { subscribeWaChanges } from "@/lib/realtime/wa-socket";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
@@ -193,7 +194,7 @@ export function MessageThread({
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
-  const { user } = useAuth();
+  const { user, accountId } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -464,74 +465,56 @@ export function MessageThread({
   // (not at the page level) keeps the channel scoped to the visible
   // conversation and avoids cross-conversation chatter on a busy inbox.
   useEffect(() => {
-    if (!conversationId) return;
-    const supabase = createClient();
+    if (!conversationId || !accountId) return;
 
-    const channel = supabase
-      .channel(`reactions:${conversationId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const row = payload.new as MessageReaction;
-          setReactions((prev) => {
-            if (prev.some((r) => r.id === row.id)) return prev;
-            // Swap any matching optimistic temp row for the real one so
-            // the pill doesn't double up after a successful POST.
-            const tempIdx = prev.findIndex(
-              (r) =>
-                r.id.startsWith("temp-") &&
-                r.message_id === row.message_id &&
-                r.actor_type === row.actor_type &&
-                r.actor_id === row.actor_id,
-            );
-            if (tempIdx >= 0) {
-              const copy = prev.slice();
-              copy[tempIdx] = row;
-              return copy;
-            }
-            return [...prev, row];
-          });
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const row = payload.new as MessageReaction;
-          setReactions((prev) => prev.map((r) => (r.id === row.id ? row : r)));
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const old = payload.old as Partial<MessageReaction>;
-          if (!old?.id) return;
-          setReactions((prev) => prev.filter((r) => r.id !== old.id));
-        },
-      )
-      .subscribe();
+    const unsub = subscribeWaChanges(accountId, (payload) => {
+      if (payload.table !== "message_reactions") return;
+
+      const newConv = (payload.new as MessageReaction | undefined)
+        ?.conversation_id;
+      const oldConv = (payload.old as Partial<MessageReaction> | undefined)
+        ?.conversation_id;
+      const conv = newConv ?? oldConv;
+      if (conv !== conversationId) return;
+
+      if (payload.eventType === "INSERT") {
+        const row = payload.new as MessageReaction;
+        setReactions((prev) => {
+          if (prev.some((r) => r.id === row.id)) return prev;
+          const tempIdx = prev.findIndex(
+            (r) =>
+              r.id.startsWith("temp-") &&
+              r.message_id === row.message_id &&
+              r.actor_type === row.actor_type &&
+              r.actor_id === row.actor_id,
+          );
+          if (tempIdx >= 0) {
+            const copy = prev.slice();
+            copy[tempIdx] = row;
+            return copy;
+          }
+          return [...prev, row];
+        });
+        return;
+      }
+
+      if (payload.eventType === "UPDATE") {
+        const row = payload.new as MessageReaction;
+        setReactions((prev) => prev.map((r) => (r.id === row.id ? row : r)));
+        return;
+      }
+
+      if (payload.eventType === "DELETE") {
+        const old = payload.old as Partial<MessageReaction>;
+        if (!old?.id) return;
+        setReactions((prev) => prev.filter((r) => r.id !== old.id));
+      }
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      unsub();
     };
-  }, [conversationId]);
+  }, [conversationId, accountId]);
 
   // Clear any in-progress reply draft when the active conversation changes —
   // a quote pulled from conversation A shouldn't bleed into conversation B.
@@ -548,6 +531,9 @@ export function MessageThread({
   //
   // Guarding on hasUnread prevents the eq-update loop: once unread_count
   // is 0 the condition is false, so no further UPDATE is issued.
+  //
+  // Also tell Meta to mark the latest inbound as read so the customer
+  // sees blue double ticks (best-effort; local unread clear still runs).
   useEffect(() => {
     if (!conversationId || !hasUnread) return;
     const supabase = createClient();
@@ -558,6 +544,14 @@ export function MessageThread({
       .then(({ error }) => {
         if (error) console.error("Failed to reset unread_count:", error);
       });
+
+    void fetch("/api/whatsapp/mark-read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: conversationId }),
+    }).catch((err) => {
+      console.warn("Failed to mark WhatsApp messages read:", err);
+    });
   }, [conversationId, hasUnread]);
 
   // Auto-scroll to bottom on new messages
@@ -680,7 +674,7 @@ export function MessageThread({
           onUpdateMessage(tempId, { status: "failed" });
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the bucket forever.
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
+          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => { });
           return;
         }
 
@@ -690,7 +684,7 @@ export function MessageThread({
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("sendFailed", { reason }));
         onUpdateMessage(tempId, { status: "failed" });
-        void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
+        void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => { });
       }
     },
     [conversation, onNewMessage, onUpdateMessage, t],
@@ -913,7 +907,7 @@ export function MessageThread({
         return withBusinessReaction(prev, {
           messageId,
           conversationId: convId,
-          userId,
+          userId: String(userId),
           emoji,
           now: new Date(),
         });
@@ -995,7 +989,9 @@ export function MessageThread({
     (s) => s.value === conversation.status
   );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
-  const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
+  const currentAssignee = profiles.find(
+    (p) => String(p.user_id) === String(assignedAgentId),
+  );
   const assignLabel = assignedAgentId
     ? (currentAssignee?.full_name ?? t("assigned"))
     : t("assign");
@@ -1102,11 +1098,11 @@ export function MessageThread({
           {/* Status dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
-                  currentStatus?.color ?? "text-muted-foreground"
-                )}>
-                {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
-                <ChevronDown className="h-3 w-3" />
+              "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+              currentStatus?.color ?? "text-muted-foreground"
+            )}>
+              {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
+              <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
@@ -1146,12 +1142,13 @@ export function MessageThread({
                 </DropdownMenuItem>
               ) : (
                 profiles.map((p) => {
-                  const isSelected = p.user_id === assignedAgentId;
-                  const presence = getPresence(p.user_id);
+                  const agentKey = String(p.user_id);
+                  const isSelected = agentKey === String(assignedAgentId);
+                  const presence = getPresence(agentKey);
                   return (
                     <DropdownMenuItem
                       key={p.id}
-                      onClick={() => handleAssignChange(p.user_id)}
+                      onClick={() => handleAssignChange(agentKey)}
                       className={cn(
                         "text-sm",
                         isSelected ? "text-primary" : "text-popover-foreground"
@@ -1161,14 +1158,14 @@ export function MessageThread({
                         status={presence}
                         label={presenceLabel(
                           presence,
-                          getRow(p.user_id)?.last_seen_at ?? null,
+                          getRow(agentKey)?.last_seen_at ?? null,
                           now
                         )}
                         className="mr-2"
                       />
                       <span className="flex-1">
                         {p.full_name}
-                        {p.user_id === user?.id ? t("me") : ""}
+                        {agentKey === String(user?.id) ? t("me") : ""}
                       </span>
                       {isSelected && <Check className="ml-2 h-3 w-3" />}
                     </DropdownMenuItem>
@@ -1234,12 +1231,12 @@ export function MessageThread({
                       : null;
                     const reply = parent
                       ? {
-                          authorLabel:
-                            parent.sender_type === "agent" || parent.sender_type === "bot"
-                              ? t("me") 
-                              : contact?.name || contact?.phone || t("unknown"),
-                          preview: buildReplyPreview(parent, tQuote),
-                        }
+                        authorLabel:
+                          parent.sender_type === "agent" || parent.sender_type === "bot"
+                            ? t("me")
+                            : contact?.name || contact?.phone || t("unknown"),
+                        preview: buildReplyPreview(parent, tQuote),
+                      }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
                     // Toggle is computed at the call site — no extra hook.
@@ -1287,7 +1284,7 @@ export function MessageThread({
         disabled={conversation.ai_autoreply_disabled ?? false}
         handoffSummary={conversation.ai_handoff_summary}
         assignedAgentId={assignedAgentId}
-        currentUserId={user?.id}
+        currentUserId={user?.id != null ? String(user.id) : undefined}
         onChange={(patch) => {
           if ("assigned_agent_id" in patch) {
             onAssignChange(conversation.id, patch.assigned_agent_id ?? null);

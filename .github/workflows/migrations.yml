@@ -1,34 +1,16 @@
 name: Migrations
 
-# Replaces the "Supabase Preview" check, which never worked: it fired
-# only on migration changes and then either 404'd in four seconds
-# ("Postgres config not found") or hung forever waiting on a branch
-# action, because two stale dashboard integrations were pointed at this
-# repo and neither could provision. It never applied a migration, so
-# every `supabase/migrations/*.sql` file in this repo has shipped
-# unexecuted by CI.
-#
-# This job does the thing that check only claimed to: boot a clean
-# Postgres and replay every migration, in order, from nothing. It needs
-# no secrets and no Supabase account — the CLI runs the database in a
-# container on the runner.
+# Apply wa_* Umzug migrations against a clean MySQL.
 
 on:
   pull_request:
-    # `supabase/**` rather than `supabase/migrations/**` so a change to
-    # config.toml re-runs the check too, and this workflow is listed so
-    # that edits to the check are validated by the check.
-    #
-    # NOTE: if this is ever made a REQUIRED status check, drop these
-    # filters. GitHub leaves a required check that never ran stuck as
-    # "expected", which blocks every PR that doesn't touch SQL.
     paths:
-      - 'supabase/**'
+      - 'src/db/**'
       - '.github/workflows/migrations.yml'
   push:
     branches: [main]
     paths:
-      - 'supabase/**'
+      - 'src/db/**'
       - '.github/workflows/migrations.yml'
 
 concurrency:
@@ -37,48 +19,56 @@ concurrency:
 
 jobs:
   apply:
-    name: Apply to a clean database
+    name: Apply wa_* migrations to MySQL
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wacrm_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: wacrm_ci
+      DB_USER: root
+      DB_PASSWORD: root
+      WA_AUTO_MIGRATE: "true"
+      JWT_SECRET: ci-jwt-secret
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install the Supabase CLI
-        uses: supabase/setup-cli@v3
+      - uses: actions/setup-node@v7
         with:
-          # Pinned rather than `latest`: this check is infrastructure,
-          # and a CLI release changing behaviour should be a deliberate
-          # bump in a PR, not a Tuesday where main goes red.
-          version: 2.113.0
+          node-version: 22
+          cache: npm
 
-      - name: Start Postgres
-        run: supabase db start
+      - name: Install dependencies
+        run: npm ci
 
-      # `db start` already applies the migrations on a cold volume, but
-      # only on a cold volume — it is a no-op against a database that
-      # already exists. `db reset` drops and rebuilds unconditionally,
-      # so this step, not the one above, is the guarantee that every
-      # migration ran in filename order against nothing. It fails on the
-      # first statement Postgres rejects. --no-seed because there is no
-      # seed script and this is about schema, not data.
-      - name: Replay every migration from scratch
-        run: supabase db reset --local --no-seed
-
-      # A migration can apply "successfully" and still do nothing —
-      # every DDL statement here is IF NOT EXISTS-guarded, which turns a
-      # typo'd object name into a silent no-op. Assert the outcome, not
-      # just the absence of an error.
-      - name: Verify the resulting schema
-        run: supabase db query --local --file supabase/ci/verify-schema.sql
-
-      - name: Check grants on a project without default privileges
+      - name: Create stub users table (TinyTyke shared)
         run: |
-          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
-          cat supabase/ci/new-project-grants-before.sql \
-            supabase/migrations/064_explicit_api_grants.sql \
-            supabase/ci/new-project-grants-after.sql \
-            | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+          mysql -h127.0.0.1 -uroot -proot wacrm_ci -e "
+            CREATE TABLE IF NOT EXISTS users (
+              id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              name VARCHAR(255) NOT NULL,
+              email VARCHAR(255) NULL,
+              username VARCHAR(255) NOT NULL,
+              password VARCHAR(255) NOT NULL,
+              token_hash VARCHAR(255) NULL,
+              roleId INT UNSIGNED NOT NULL DEFAULT 1,
+              phoneNumber VARCHAR(255) NULL,
+              createdAt DATETIME(3) NULL,
+              updatedAt DATETIME(3) NULL
+            );
+          "
 
-      - name: Check tenant write boundaries
-        run: |
-          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
-          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/tenant-write-checks.sql
+      - name: Run wa_* migrations
+        run: npx tsx -e "import { ensureDbReady } from './src/db/ready.ts'; await ensureDbReady(); console.log('ok');"

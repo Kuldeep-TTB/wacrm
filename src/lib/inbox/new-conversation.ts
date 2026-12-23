@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DbClient } from '@/lib/db/query-client';
 import type { Contact } from "@/types";
 import { CONTACT_PICKER_LIMIT } from "@/lib/contacts/contact-picker";
 import { contactSearchFilter } from "@/lib/contacts/search-filter";
@@ -12,7 +12,7 @@ const NEW_CONVERSATION_CONTACT_COLUMNS =
   "id, name, phone, wa_username, wa_user_id, avatar_url";
 
 export async function searchNewConversationContacts(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   rawSearch: string,
 ): Promise<NewConversationContact[]> {
@@ -30,7 +30,7 @@ export async function searchNewConversationContacts(
 }
 
 export async function findContactConversationId(
-  db: SupabaseClient,
+  db: DbClient,
   accountId: string,
   contactId: string,
 ): Promise<string | null> {

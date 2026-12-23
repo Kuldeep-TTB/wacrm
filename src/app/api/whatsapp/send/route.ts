@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import type { DbClient } from '@/lib/db/query-client'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import {
   checkRateLimit,
@@ -133,7 +133,7 @@ export async function POST(request: Request) {
       const resolved = await findOrCreateConversation(
         supabase,
         accountId,
-        userId,
+        String(userId),
         contact_id
       )
       if (!resolved) {
@@ -169,7 +169,7 @@ export async function POST(request: Request) {
         templateMessageParams: template_message_params,
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
-        senderId: userId,
+        senderId: String(userId),
       })
 
       return NextResponse.json({
@@ -195,8 +195,6 @@ export async function POST(request: Request) {
   }
 }
 
-type SendSupabase = Awaited<ReturnType<typeof createClient>>
-
 /**
  * Return the contact's conversation id in this account, creating one if
  * it doesn't exist yet. Mirrors the webhook's find-or-create so an
@@ -205,7 +203,7 @@ type SendSupabase = Awaited<ReturnType<typeof createClient>>
  * policy requires account agent membership, which the caller already is.
  */
 async function findOrCreateConversation(
-  supabase: SendSupabase,
+  supabase: DbClient,
   accountId: string,
   userId: string,
   contactId: string,

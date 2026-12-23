@@ -1,7 +1,7 @@
 import { downloadMedia } from "./meta-api";
 import { extensionForMime } from "@/lib/media/filename";
 import { buildMediaPath, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
-import { mediaProxyUrl } from "@/lib/storage/media-ref";
+import { publicObjectUrl, writeObject } from "@/lib/storage/local-fs";
 
 /**
  * Copies inbound WhatsApp media into the `chat-media` bucket so it
@@ -47,8 +47,8 @@ export const MIRROR_BUCKET = "chat-media" as const;
 export const MIRROR_FOLDER = "inbound";
 
 export interface MirrorInboundMediaArgs {
-  /** Service-role `supabase.storage` — RLS is bypassed, MIME/size limits are not. */
-  storage: MirrorStorage;
+  /** Optional legacy Storage adapter; defaults to local disk (`uploads/`). */
+  storage?: MirrorStorage;
   /** Tenant. Drives the account-scoped path the bucket's policies expect. */
   accountId: string;
   /** Meta's media id. Makes the object path deterministic. */
@@ -207,26 +207,23 @@ export async function mirrorInboundMedia(
     // that makes a redelivery idempotent rather than duplicative.
     const path = buildMediaPath(accountId, objectName, null, MIRROR_FOLDER);
 
-    // `upsert: true` for that same reason: on the rare Meta redelivery
-    // the second pass rewrites byte-identical content at the same key
-    // instead of erroring or orphaning a duplicate.
-    const { error } = await storage.from(MIRROR_BUCKET).upload(path, buffer, {
-      contentType: uploadType,
-      cacheControl: "3600",
-      upsert: true,
-    });
-    if (error) {
-      // Most likely a MIME outside the bucket's allow-list (migration
-      // 039 covers what Meta realistically sends, but a document can be
-      // any type at all). Log and let the caller keep the proxy URL.
-      console.warn(
-        `[mirror-media] upload failed for ${mediaId} (${uploadType}):`,
-        error.message,
-      );
-      return null;
+    if (storage) {
+      const { error } = await storage.from(MIRROR_BUCKET).upload(path, buffer, {
+        contentType: uploadType,
+        cacheControl: "3600",
+        upsert: true,
+      });
+      if (error) {
+        console.warn(
+          `[mirror-media] upload failed for ${mediaId} (${uploadType}):`,
+          error.message,
+        );
+        return null;
+      }
+      return publicObjectUrl(MIRROR_BUCKET, path);
     }
 
-    return mediaProxyUrl(MIRROR_BUCKET, path);
+    return writeObject(MIRROR_BUCKET, path, Buffer.from(buffer));
   } catch (error) {
     console.warn(
       `[mirror-media] could not mirror ${mediaId}:`,

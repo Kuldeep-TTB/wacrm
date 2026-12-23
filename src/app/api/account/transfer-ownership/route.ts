@@ -19,7 +19,7 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
-import type { PostgrestError } from "@supabase/supabase-js";
+import type { DbError } from "@/lib/db/query-client";
 
 import { requireRole, toErrorResponse } from "@/lib/auth/account";
 import {
@@ -31,7 +31,7 @@ import { getT } from "@/lib/i18n/translate";
 
 const t = getT("Api");
 
-function rpcErrorToResponse(err: PostgrestError): NextResponse {
+function rpcErrorToResponse(err: DbError): NextResponse {
   if (err.code === "42501") {
     return NextResponse.json({ error: err.message }, { status: 403 });
   }

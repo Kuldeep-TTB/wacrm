@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 import {
   phoneVariants,
   isRecipientNotAllowedError,
@@ -29,7 +29,7 @@ export interface EngineRecipient {
  * Account-scoped contact + conversation check, then the delivery target.
  */
 export async function resolveEngineRecipient(
-  db: SupabaseClient,
+  db: DbClient,
   args: { accountId: string; conversationId: string; contactId: string }
 ): Promise<EngineRecipient> {
   // Service-role client bypasses RLS: scope by account_id (migration 017)
@@ -61,7 +61,7 @@ export async function resolveEngineRecipient(
  * Try each phone variant until one lands; saves the variant that worked.
  */
 export async function sendWithPhoneVariants(
-  db: SupabaseClient,
+  db: DbClient,
   { contact, sendTarget }: EngineRecipient,
   attempt: (phone: string) => Promise<string>
 ): Promise<string> {
@@ -100,7 +100,7 @@ export async function sendWithPhoneVariants(
  * Insert the bot's `messages` row and update the conversation preview.
  */
 export async function persistBotMessage(
-  db: SupabaseClient,
+  db: DbClient,
   args: {
     accountId: string;
     conversationId: string;

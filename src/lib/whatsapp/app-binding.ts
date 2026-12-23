@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 import { decrypt } from './encryption'
 import { checkAppSecretOwnsToken } from './meta-api'
 import type { WebhookSigner } from './webhook-signature'
@@ -34,7 +34,7 @@ function wasRecentlyRejected(key: string): boolean {
 }
 
 async function rememberBinding(
-  db: SupabaseClient,
+  db: DbClient,
   config: AppBindingConfig,
   binding: string,
 ): Promise<void> {
@@ -49,7 +49,7 @@ async function rememberBinding(
 }
 
 export async function isSignedByAccountApp(
-  db: SupabaseClient,
+  db: DbClient,
   config: AppBindingConfig,
   signer: WebhookSigner,
 ): Promise<boolean> {

@@ -13,7 +13,8 @@ export type {
 
 export interface Profile {
   id: string;
-  user_id: string;
+  /** TinyTyke `users.id` (integer). */
+  user_id: number;
   full_name: string;
   email: string;
   avatar_url?: string;
@@ -56,8 +57,8 @@ export interface Profile {
 export interface Account {
   id: string;
   name: string;
-  /** auth.users.id of the immutable owner. */
-  owner_user_id: string;
+  /** TinyTyke `users.id` of the immutable owner. */
+  owner_user_id: number;
   created_at: string;
   updated_at: string;
 }
@@ -70,7 +71,7 @@ export interface Account {
  * avatar + role only.
  */
 export interface AccountMember {
-  user_id: string;
+  user_id: number | string;
   full_name: string;
   email: string | null;
   avatar_url: string | null;
@@ -89,12 +90,12 @@ export interface AccountInvitation {
   account_id: string;
   /** Roles offered via invite — owner is never offered. */
   role: Exclude<AccountRole, "owner">;
-  created_by_user_id: string | null;
+  created_by_user_id: number | null;
   label: string | null;
   created_at: string;
   expires_at: string;
   accepted_at: string | null;
-  accepted_by_user_id: string | null;
+  accepted_by_user_id: number | null;
 }
 
 export interface Contact {
@@ -352,7 +353,8 @@ export interface TemplateSampleValues {
 
 export interface MessageTemplate {
   id: string;
-  user_id: string;
+  /** Legacy Supabase UUID string, or TinyTyke MySQL `users.id` number. */
+  user_id: string | number;
   name: string;
   category: 'Marketing' | 'Utility' | 'Authentication';
   language?: string;

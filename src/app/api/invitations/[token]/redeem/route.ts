@@ -3,22 +3,18 @@
 //
 // Authenticated. Caller atomically moves from their personal
 // account (created at signup) to the inviter's account with the
-// invite's role. Heavy lifting lives in the SECURITY DEFINER
-// `redeem_invitation` RPC from migration 019.
+// invite's role. Heavy lifting lives in the `redeem_invitation`
+// RPC (ported from migration 019).
 //
 // Refusal contract (from the RPC)
 //   - SQLSTATE 42501 → 401 (caller not authenticated)
 //   - SQLSTATE 22023 → 400 (invitation not_found / used / expired)
 //   - SQLSTATE 23505 → 409 (caller's account already has data /
 //     they're already in this or another shared account)
-//
-// Rate limit (per IP) is the same shape as peek but tighter —
-// a successful redeem changes data, and the RPC's data-loss
-// guard makes brute-force retries pointless past a few attempts.
 // ============================================================
 
 import { NextResponse } from "next/server";
-import type { PostgrestError } from "@supabase/supabase-js";
+import type { DbError } from "@/lib/db/query-client";
 
 import { hashInviteToken } from "@/lib/auth/invitations";
 import {
@@ -32,7 +28,7 @@ import { getT } from "@/lib/i18n/translate";
 
 const t = getT("Api");
 
-function rpcErrorToResponse(err: PostgrestError): NextResponse {
+function rpcErrorToResponse(err: DbError): NextResponse {
   if (err.code === "42501") {
     return NextResponse.json({ error: err.message }, { status: 401 });
   }
@@ -44,7 +40,7 @@ function rpcErrorToResponse(err: PostgrestError): NextResponse {
   }
   console.error("[redeem] unexpected RPC error:", err);
   return NextResponse.json(
-    { error: t('invitations.redeemFailed') },
+    { error: t("invitations.redeemFailed") },
     { status: 500 },
   );
 }
@@ -60,21 +56,18 @@ export async function POST(
   const { token } = await params;
   if (!token || typeof token !== "string") {
     return NextResponse.json(
-      { error: t('invitations.missingToken') },
+      { error: t("invitations.missingToken") },
       { status: 400 },
     );
   }
 
   const supabase = await createClient();
 
-  // The RPC checks `auth.uid()` itself, but failing fast here
-  // gives a cleaner 401 without a Supabase round trip on the
-  // common "user clicked the link before logging in" path.
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 });
+    return NextResponse.json({ error: t("common.unauthorized") }, { status: 401 });
   }
 
   const { data: accountId, error } = await supabase.rpc("redeem_invitation", {

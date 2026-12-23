@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 
 import {
   findPhoneCountry,
@@ -42,7 +42,7 @@ async function withContext<T>(label: string, run: () => Promise<T>): Promise<T> 
 }
 
 export function fetchTaggedContactIds(
-  db: SupabaseClient,
+  db: DbClient,
   tagIds: readonly string[],
 ): Promise<Set<string>> {
   return withContext('contact tags', async () => {
@@ -61,7 +61,7 @@ export function fetchTaggedContactIds(
 }
 
 export function fetchCustomFieldContactIds(
-  db: SupabaseClient,
+  db: DbClient,
   filter: CustomFieldFilter,
 ): Promise<Set<string>> {
   return withContext('custom field matches', async () => {
@@ -81,7 +81,7 @@ export function fetchCustomFieldContactIds(
 }
 
 export function fetchContactsByIds(
-  db: SupabaseClient,
+  db: DbClient,
   ids: readonly string[],
 ): Promise<Contact[]> {
   return withContext('contacts', () =>
@@ -92,7 +92,7 @@ export function fetchContactsByIds(
 }
 
 export function fetchAllContacts(
-  db: SupabaseClient,
+  db: DbClient,
   phonePattern: string | null = null,
 ): Promise<Contact[]> {
   return withContext('contacts', () =>
@@ -107,7 +107,7 @@ export function fetchAllContacts(
 }
 
 export function fetchCountryContactIds(
-  db: SupabaseClient,
+  db: DbClient,
   phonePattern: string,
 ): Promise<Set<string>> {
   return withContext('contacts by country', async () => {
@@ -135,7 +135,7 @@ function csvRowsInCountry(audience: AudienceConfig): CsvAudienceRow[] {
 }
 
 async function fetchCountryFilter(
-  db: SupabaseClient,
+  db: DbClient,
   audience: AudienceConfig,
 ): Promise<Set<string> | null> {
   const pattern = phoneCountryLikePattern(audience.countryCode);
@@ -143,7 +143,7 @@ async function fetchCountryFilter(
 }
 
 async function fetchExcludedIds(
-  db: SupabaseClient,
+  db: DbClient,
   audience: AudienceConfig,
 ): Promise<Set<string>> {
   if (!audience.excludeTagIds || audience.excludeTagIds.length === 0) {
@@ -159,7 +159,7 @@ function hasCustomFieldFilter(
 }
 
 async function fetchAudienceContactIds(
-  db: SupabaseClient,
+  db: DbClient,
   audience: AudienceConfig,
 ): Promise<Set<string> | null> {
   if (audience.type === 'tags' && audience.tagIds && audience.tagIds.length > 0) {
@@ -172,7 +172,7 @@ async function fetchAudienceContactIds(
 }
 
 export async function resolveAudienceContacts(
-  db: SupabaseClient,
+  db: DbClient,
   audience: AudienceConfig,
   resolveCsv: (rows: CsvAudienceRow[]) => Promise<Contact[]>,
 ): Promise<Contact[]> {
@@ -201,7 +201,7 @@ export async function resolveAudienceContacts(
 }
 
 export async function countAudience(
-  db: SupabaseClient,
+  db: DbClient,
   audience: AudienceConfig,
 ): Promise<number | null> {
   if (hasUnknownCountry(audience)) return 0;

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/lib/db/query-client';
 
 export const DATABASE_PROBE_TIMEOUT_MS = 2_000
 export const DATABASE_PROBE_CACHE_MS = 5_000
@@ -12,7 +12,7 @@ export interface HealthReport {
 }
 
 export async function probeDatabase(
-  getClient: () => SupabaseClient,
+  getClient: () => DbClient,
   timeoutMs: number = DATABASE_PROBE_TIMEOUT_MS,
 ): Promise<DatabaseStatus> {
   try {

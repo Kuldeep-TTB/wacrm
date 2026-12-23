@@ -4,6 +4,13 @@ export type MediaBucket = (typeof PRIVATE_MEDIA_BUCKETS)[number];
 
 export const MEDIA_ROUTE_PREFIX = "/api/media/";
 
+/** TinyTyke / S3 disk folders → logical buckets. */
+export const DISK_FOLDER_TO_BUCKET: Record<string, MediaBucket> = {
+  "wa-avatars": "avatars",
+  "wa-chat-media": "chat-media",
+  "wa-flow-media": "flow-media",
+};
+
 export type MediaOwner =
   | { kind: "account"; id: string }
   | { kind: "user"; id: string };
@@ -20,6 +27,10 @@ const ACCOUNT_FOLDER = new RegExp(`^account-(${UUID_PATTERN})$`);
 const LEGACY_PUBLIC_URL = new RegExp(
   `^https?://[^/?#]+/storage/v1/object/public/([a-z-]+)/((?:account-)?${UUID_PATTERN}/[^?#]+)(?:[?#].*)?$`,
 );
+/** `${S3_URL}/wa-chat-media/account-<uuid>/…` (TinyTyke /api/img or real S3). */
+const S3_STYLE_URL = new RegExp(
+  `^https?://[^/?#]+/(?:api/img/)?(wa-avatars|wa-chat-media|wa-flow-media)/((?:account-)?${UUID_PATTERN}/[^?#]+)(?:[?#].*)?$`,
+);
 const UNSAFE_SEGMENT_CHARS = /[\\/\u0000-\u001f\u007f]/;
 
 export function isMediaBucket(value: string): value is MediaBucket {
@@ -28,10 +39,17 @@ export function isMediaBucket(value: string): value is MediaBucket {
 
 function ownerOf(bucket: MediaBucket, folder: string): MediaOwner | null {
   const account = ACCOUNT_FOLDER.exec(folder);
-  if (account && bucket !== "avatars") {
+  // Account-scoped paths are valid for every private bucket (avatars
+  // included — profile uploads go through /api/media/upload which only
+  // allows account-<uuid>/…).
+  if (account) {
     return { kind: "account", id: account[1].toLowerCase() };
   }
-  if (UUID.test(folder) && bucket !== "chat-media") {
+  // Legacy user-scoped avatars/flow-media (UUID or TinyTyke numeric id).
+  if (
+    (UUID.test(folder) || /^\d+$/.test(folder)) &&
+    bucket !== "chat-media"
+  ) {
     return { kind: "user", id: folder.toLowerCase() };
   }
   return null;
@@ -81,6 +99,12 @@ export function parseMediaUrl(url: string | null | undefined): MediaObjectRef | 
       value.slice(MEDIA_ROUTE_PREFIX.length).split(/[?#]/)[0],
     );
     return parseMediaObject(bucket, segments);
+  }
+  const s3 = S3_STYLE_URL.exec(value);
+  if (s3) {
+    const bucket = DISK_FOLDER_TO_BUCKET[s3[1]];
+    if (!bucket) return null;
+    return parseMediaObject(bucket, splitPath(s3[2]));
   }
   const legacy = LEGACY_PUBLIC_URL.exec(value);
   if (!legacy) return null;

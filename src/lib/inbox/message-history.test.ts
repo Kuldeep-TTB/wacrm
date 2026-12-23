@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '@/lib/db/query-client';
 import { describe, expect, it, vi } from 'vitest';
 import { fetchOlderMessagePage } from './message-history';
 
@@ -25,7 +25,7 @@ describe('fetchOlderMessagePage', () => {
     };
     const db = {
       from: vi.fn().mockReturnValue(query),
-    } as unknown as SupabaseClient;
+    } as unknown as DbClient;
 
     const page = await fetchOlderMessagePage(db, 'conversation-1', oldest, 2);
 
